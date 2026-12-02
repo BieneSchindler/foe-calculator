@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>FoE Calculator</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="FoE Calculator">
+<style>
+:root{--bg:#e8f3ea;--card:#f8fdf8;--ink:#17301f;--mute:#49664f;--line:#b3d3b9;--acc:#1f6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c13;--card:#182a1d;--ink:#e3f2e6;--mute:#9dbca4;--line:#2f4a36;--acc:#6fd08c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;padding:16px}
+main{max-width:480px;margin:auto}h1{font-size:22px;margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+input,textarea{width:100%;font:inherit;font-size:17px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin-top:12px}.check input{width:22px;height:22px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 4px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--mute)}th:first-child,td:first-child{text-align:left}
+.big{font-size:34px;font-weight:700;color:var(--acc)}
+button{width:100%;font:inherit;font-weight:600;padding:13px;border:0;border-radius:10px;background:var(--acc);color:var(--card);margin-top:8px}
+small{color:var(--mute)}
+</style></head><body><main>
+<h1>FoE Calculator</h1>
+<section>
+<label for="name">Building name</label><input id="name" list="gbs" placeholder="Chateau Frontenac"><datalist id="gbs"></datalist>
+<div class="two"><div><label for="level">Level to reach</label><input id="level" inputmode="numeric"></div>
+<div><label for="cost">Total FP for that level</label><input id="cost" inputmode="numeric"></div></div>
+<div class="two"><div><label for="rate">Contribution rate</label><input id="rate" inputmode="decimal" value="1.9"></div>
+<div><label for="prefix">Your name (optional)</label><input id="prefix"></div></div>
+<label class="check"><input type="checkbox" id="gold">Gold level (7 places)</label>
+</section>
+<div id="out" hidden>
+<section><small>Owner puts in, in total</small><div class="big" id="final"></div><div id="note"></div></section>
+<section><table><thead><tr><th>Place</th><th>Base</th><th>Contributor pays</th><th>Owner total before safe</th></tr></thead><tbody id="rows"></tbody></table></section>
+<section><label for="msg">Advert</label><textarea id="msg" rows="3" readonly></textarea><button id="copy">Copy advert</button></section>
+</div>
+<p><small id="hint">Enter a level and its total FP (shown in the game on the building). The app remembers each total you type.</small></p>
+<p><small>Unofficial fan-made tool, not affiliated with InnoGames. Check figures in the game before advertising.</small></p>
+</main><script>
+function calc(cost, level, gold, rate){
+  const share = level<10?25:level<40?30:level<70?40:level<=100?25:level<=200?15:level<=300?10:level<=400?7:5;
+  const n = gold?7:5, w=[1]; let f=1;
+  for(let k=2;k<=n;k++){f*=k;w.push(1/f);}
+  const sum=w.reduce((a,b)=>a+b,0), pot=cost*share/100, pct=Math.round(rate*100);
+  let owner=0, others=0;
+  const rows=w.map((x,i)=>{
+    let base=Math.round(pot*x/sum+1e-9);
+    if(base===1)base=2; if(base===3)base=4;
+    const pay=Math.floor((base*pct+50)/100);
+    if(pay>0) owner+=Math.max(0, cost-owner-others-2*pay);
+    others+=pay;
+    return {place:i+1,base,pay,before:owner};
+  });
+  return {rows, final:Math.max(0,cost-others), others};
+}
+const $=id=>document.getElementById(id);
+const store={get(){try{return JSON.parse(localStorage.getItem('gb19'))||{}}catch(e){return{}}},set(v){try{localStorage.setItem('gb19',JSON.stringify(v))}catch(e){}}};
+const S=store.get(); S.costs=S.costs||{};
+['Alcatraz','Arctic Orangery','Atomium','Blue Galaxy','Cape Canaveral','Castel del Monte','Cathedral of Aachen','Chateau Frontenac','Colosseum','Deal Castle','Hagia Sophia','Himeji Castle','Innovation Tower','Lighthouse of Alexandria','Notre Dame',"Saint Basil's Cathedral",'Seed Vault','Statue of Zeus','The Arc','The Habitat','The Kraken','Tower of Babel',"St. Mark's Basilica"].forEach(n=>$('gbs').append(new Option(n)));
+$('rate').value=S.rate||'1.9';$('prefix').value=S.prefix||'';
+const key=()=>$('name').value.trim().toLowerCase()+'|'+$('level').value.trim()+($('gold').checked?'g':'');
+const int=v=>Number(v.replace(/[,.\s]/g,''));
+function render(){
+  const name=$('name').value.trim(), level=int($('level').value), cost=int($('cost').value), rate=Number($('rate').value.replace(',','.'));
+  S.rate=$('rate').value;S.prefix=$('prefix').value;
+  const ok=level>0&&level<=500&&cost>0&&rate>=1&&rate<=3;
+  $('out').hidden=!ok; if(!ok){store.set(S);return;}
+  if(name)S.costs[key()]=$('cost').value; store.set(S);
+  const r=calc(cost,level,$('gold').checked,rate);
+  const f=n=>n.toLocaleString('en-GB');
+  $('final').textContent=f(r.final)+' FP';
+  $('note').textContent='Other players put in '+f(r.others)+' FP of '+f(cost)+'.';
+  $('rows').innerHTML=r.rows.map(x=>`<tr><td>P${x.place}</td><td>${f(x.base)}</td><td><b>${x.pay?f(x.pay):'none'}</b></td><td>${x.pay?f(x.before):''}</td></tr>`).join('');
+  $('msg').value=[S.prefix.trim(),name,(level-1)+' → '+level,...r.rows.filter(x=>x.pay).reverse().map(x=>`P${x.place}(${x.pay})`)].filter(Boolean).join(' ');
+  $('copy').textContent='Copy advert';
+}
+function recall(){const c=S.costs[key()];$('cost').value=c||'';}
+['name','level','gold'].forEach(i=>$(i).addEventListener('change',()=>{recall();render()}));
+['cost','rate','prefix'].forEach(i=>$(i).addEventListener('input',render));
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('msg').value);$('copy').textContent='Copied'}catch(e){$('msg').select();$('copy').textContent='Press and hold the text to copy'}};
+</script></body></html>
